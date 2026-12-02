@@ -5,16 +5,42 @@ This example creates an environment from scratch that uses ArgoCD to deploy an a
 * Supervisor Namespace
 * ArgoCD instance
 * Bootstrap Application Set for the namespace
-* VKS Cluster
+* An ArgoCD Application (`vks-cluster`) that creates the VKS cluster from git
 * Register the namespace to ArgoCD
-* Register the cluster to ArgoCD
+* Register the cluster to ArgoCD (an `ArgoCluster`, through the ArgoCD Attach service)
 * Deploy an ecommerce app
+
+### How the cluster is created
+
+Terraform does not create the VKS cluster. `gitops.tf` creates an ArgoCD
+Application that syncs `gitops/vks-cluster/cluster.yaml` from
+`gitops_repo` at `gitops_revision` into the Supervisor Namespace, and
+patches in `cluster`, `cluster_class`, `k8s_version`, `vm_class`,
+`vks_storage_class` and `worker_replicas`. To change the cluster's shape,
+change `cluster.yaml` and push it; ArgoCD applies it. `terraform apply`
+returns without waiting for the cluster.
+
+The cluster is registered with ArgoCD by an `ArgoCluster` resource, which
+the [ArgoCD Attach service](https://github.com/warroyo/argocd-attach-service)
+turns into an ArgoCD cluster secret named after the cluster, labelled
+`type=vks`, once the cluster's kubeconfig Secret exists. The
+`music-store` Application and the `cluster-bootstrap` ApplicationSet
+retry until then.
+
+`terraform destroy` deletes the `vks-cluster` Application, and its
+finalizer has ArgoCD delete the cluster.
+
+Labs created before this change have the cluster in state as `module.vks`.
+A `removed` block drops it from state without deleting it, and the
+Application takes over the existing cluster.
 
 
 
 ### Pre-requisites 
 
 * The [ArgoCD supervisor service](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vsphere-supervisor-services-and-standalone-components/latest/using-supervisor-services/using-argo-cd-service.html) deployed
+* The [ArgoCD Attach supervisor service](https://github.com/warroyo/argocd-attach-service) deployed (3.0.7 or later on VCF 9.1)
+* Terraform 1.7 or later (for the `removed` block)
 
 
 ## Usage
