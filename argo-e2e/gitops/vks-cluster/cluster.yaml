@@ -1,0 +1,72 @@
+# The VKS cluster, synced by the Argo CD Application vks-cluster
+# (argo-e2e/gitops.tf) into the Supervisor Namespace.
+#
+# No namespace: the Application's destination sets it.
+#
+# The values below are defaults. The Application patches in the lab's
+# own values (cluster name, class, Kubernetes version, VM class, storage
+# class) from terraform.tfvars, by JSON patch on list positions. Keep the
+# order of spec.topology.variables as it is, or update the patches in
+# gitops.tf to match:
+#   0 vmClass, 1 storageClass, 2 vsphereOptions, 3 kubernetes,
+#   4 bootstrapAddons
+#
+# Argo CD registration: the ArgoCluster in gitops.tf has the ArgoCD
+# Attach service register this cluster with Argo CD once its kubeconfig
+# Secret exists, with the label type=vks that the cluster-bootstrap
+# ApplicationSet selects on.
+apiVersion: cluster.x-k8s.io/v1beta2
+kind: Cluster
+metadata:
+  name: e2e-cls01
+  labels:
+    kubernetes-cluster-selector: e2e-cls01
+spec:
+  clusterNetwork:
+    pods:
+      cidrBlocks:
+        - 192.168.156.0/20
+    services:
+      cidrBlocks:
+        - 10.96.0.0/12
+    serviceDomain: cluster.local
+  topology:
+    classRef:
+      name: builtin-generic-v3.7.0
+      namespace: vmware-system-vks-public
+    version: v1.35.2+vmware.1
+    controlPlane:
+      replicas: 1
+    workers:
+      machineDeployments:
+        - class: node-pool
+          name: e2e-cls01
+          replicas: 1
+          variables:
+            overrides:
+              - name: vmClass
+                value: best-effort-large
+    variables:
+      - name: vmClass
+        value: best-effort-large
+      - name: storageClass
+        value: vsan-default-storage-policy
+      - name: vsphereOptions
+        value:
+          persistentVolumes:
+            availableStorageClasses:
+              - vsan-default-storage-policy
+            defaultStorageClass: vsan-default-storage-policy
+      - name: kubernetes
+        value:
+          security:
+            podSecurityStandard:
+              deactivated: true
+          certificateRotation:
+            enabled: true
+            renewalDaysBeforeExpiry: 15
+      - name: bootstrapAddons
+        value:
+          cniRef:
+            name: antrea
+            namespace: vmware-system-vks-public

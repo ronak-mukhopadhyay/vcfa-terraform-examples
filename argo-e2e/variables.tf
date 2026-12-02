@@ -104,3 +104,20 @@ variable "vks_storage_class" {
   type    = string
   default = "vsan-default-storage-policy"
 }
+
+variable "worker_replicas" {
+  type    = number
+  default = 1
+}
+
+variable "gitops_repo" {
+  type        = string
+  default     = "https://github.com/ronak-mukhopadhyay/vcfa-terraform-examples"
+  description = "Git repository Argo CD syncs argo-e2e/gitops/vks-cluster from"
+}
+
+variable "gitops_revision" {
+  type        = string
+  default     = "main"
+  description = "Branch, tag or commit of gitops_repo that Argo CD syncs"
+}

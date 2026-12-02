@@ -31,29 +31,7 @@ module "bootstrap-ns" {
   revision = var.bootstrap_revision
 }
 
-module "vks" {
-  source = "../modules/vks-cluster"
-  name = var.cluster
-  namespace = module.supervisor_namespace.namespace
-  vmClass = var.vm_class
-  cluster_class = var.cluster_class
-  k8s_version = var.k8s_version
-  storageClass = var.vks_storage_class
-}
-
-module "argo-attach" {
-  source = "../modules/argo-attach-cluster"
-  cluster_name = var.cluster
-  kubeconfig = module.vks.kubeconfig
-  namespace = module.supervisor_namespace.namespace
-  labels = {
-    "type" = "vks"
-  }
-}
-
-locals {
-  kubeconfig = yamldecode(sensitive(module.vks.kubeconfig))
-}
+# The VKS cluster and its registration with Argo CD are in gitops.tf.
 
 resource "kubernetes_manifest" "music-store" {
   depends_on = [ module.argocd-instance ]
@@ -91,19 +69,15 @@ resource "kubernetes_manifest" "music-store" {
           ]
         }
       }
+      # The cluster as the ArgoCluster in gitops.tf registers it. It does
+      # not exist on a first apply, so the sync retries until it does.
       destination = {
-        server = local.kubeconfig["clusters"][0]["cluster"]["server"]
+        name = var.cluster
         namespace = "music-store"
       }
-      syncPolicy = {
-        automated = {
-          prune    = true
-          selfHeal = true
-        }
-      syncOptions = [
-      "CreateNamespace=true"
-      ]  
-      }
+      syncPolicy = merge(local.retry_sync_policy, {
+        syncOptions = ["CreateNamespace=true"]
+      })
     }
   }
 }
